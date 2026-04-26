@@ -1,0 +1,94 @@
+pipeline {
+    agent any
+
+    environment {
+        BACKEND_IMAGE  = 'taskflow-backend'
+        FRONTEND_IMAGE = 'taskflow-frontend'
+        IMAGE_TAG      = "${env.BUILD_NUMBER}"
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                echo '=== Stage 1: Pulling code from GitHub ==='
+                checkout scm
+                echo "Branch: ${env.GIT_BRANCH}"
+                echo "Commit: ${env.GIT_COMMIT}"
+            }
+        }
+
+        stage('Test Backend') {
+            steps {
+                echo '=== Stage 2: Running Backend Tests ==='
+                dir('backend') {
+                    bat 'npm install'
+                    bat 'npm test'
+                }
+            }
+        }
+
+        stage('Test Frontend') {
+            steps {
+                echo '=== Stage 2b: Running Frontend Tests ==='
+                dir('frontend') {
+                    bat 'npm install'
+                    bat 'npm test'
+                }
+            }
+        }
+
+        stage('Build Docker Images') {
+            steps {
+                echo '=== Stage 3: Building Docker Images ==='
+                dir('backend') {
+                    bat "docker build -t ${BACKEND_IMAGE}:${IMAGE_TAG} -t ${BACKEND_IMAGE}:latest ."
+                }
+                dir('frontend') {
+                    bat "docker build -t ${FRONTEND_IMAGE}:${IMAGE_TAG} -t ${FRONTEND_IMAGE}:latest ."
+                }
+                echo 'Docker images built successfully!'
+            }
+        }
+
+        stage('Load Images into Minikube') {
+            steps {
+                echo '=== Stage 4: Loading images into Minikube cluster ==='
+                bat "minikube image load ${BACKEND_IMAGE}:latest"
+                bat "minikube image load ${FRONTEND_IMAGE}:latest"
+            }
+        }
+
+        stage('Deploy to Kubernetes') {
+            steps {
+                echo '=== Stage 5: Deploying to Kubernetes via kubectl ==='
+                bat 'kubectl apply -f k8s/backend-deployment.yaml'
+                bat 'kubectl apply -f k8s/frontend-deployment.yaml'
+                bat 'kubectl rollout status deployment/taskflow-backend --timeout=60s'
+                bat 'kubectl rollout status deployment/taskflow-frontend --timeout=60s'
+            }
+        }
+
+        stage('Verify Deployment') {
+            steps {
+                echo '=== Stage 6: Verifying deployment ==='
+                bat 'kubectl get pods'
+                bat 'kubectl get services'
+                echo 'Deployment verified!'
+            }
+        }
+    }
+
+    post {
+        success {
+            echo '========================================='
+            echo 'PIPELINE SUCCESS! TaskFlow is deployed.'
+            echo 'Backend  : http://<minikube-ip>:30500'
+            echo 'Frontend : http://<minikube-ip>:30300'
+            echo '========================================='
+        }
+        failure {
+            echo 'Pipeline FAILED. Check logs above.'
+        }
+    }
+}
