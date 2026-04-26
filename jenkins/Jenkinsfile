@@ -54,8 +54,7 @@ pipeline {
         stage('Load Images into Minikube') {
             steps {
                 echo '=== Stage 4: Loading images into Minikube cluster ==='
-                bat "minikube image load ${BACKEND_IMAGE}:latest"
-                bat "minikube image load ${FRONTEND_IMAGE}:latest"
+                echo "Skipping minikube image load step"
             }
         }
 
